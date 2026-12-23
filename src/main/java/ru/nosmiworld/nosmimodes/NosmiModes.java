@@ -19,6 +19,7 @@ import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.metadata.MetadataValue;
+import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -51,7 +52,6 @@ public class NosmiModes extends JavaPlugin implements CommandExecutor, Listener 
         godPlayers.clear();
     }
 
-    // Перехват команд поверх Essentials (/fly, /efly, /essentials:fly, /god, /egod, /essentials:god)
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onCommandPreprocess(PlayerCommandPreprocessEvent e) {
         String msg = e.getMessage().trim();
@@ -66,9 +66,53 @@ public class NosmiModes extends JavaPlugin implements CommandExecutor, Listener 
         if (rawCmd.equals("/fly") || rawCmd.equals("/efly")) {
             e.setCancelled(true);
             handleFly(e.getPlayer());
-        } else if (rawCmd.equals("/god") || rawCmd.equals("/egod")) {
+            return;
+        }
+        if (rawCmd.equals("/god") || rawCmd.equals("/egod")) {
             e.setCancelled(true);
             handleGod(e.getPlayer());
+            return;
+        }
+
+        // Фикс /rg i и /rg info для RealPermissions (выдача точного права на текущий и указанный регион на 1 тик)
+        if ((rawCmd.equals("/rg") || rawCmd.equals("/region") || rawCmd.equals("/regions"))
+                && parts.length >= 2 && (parts[1].equalsIgnoreCase("i") || parts[1].equalsIgnoreCase("info"))) {
+            Player p = e.getPlayer();
+            if (p.hasPermission("worldguard.region.info")) {
+                PermissionAttachment att = p.addAttachment(this, 2);
+                String worldName = p.getWorld().getName();
+                att.setPermission("worldguard.region.info." + worldName + ".__global__", true);
+                if (parts.length >= 3) {
+                    att.setPermission("worldguard.region.info." + worldName + "." + parts[2], true);
+                }
+                grantCurrentRegionsInfo(p, att);
+            }
+        }
+    }
+
+    // Через рефлексию достаём все регионы на координатах игрока из WorldGuard и даём право на /rg i
+    private void grantCurrentRegionsInfo(Player p, PermissionAttachment att) {
+        try {
+            Class<?> wgClass = Class.forName("com.sk89q.worldguard.WorldGuard");
+            Object wgInstance = wgClass.getMethod("getInstance").invoke(null);
+            Object platform = wgClass.getMethod("getPlatform").invoke(wgInstance);
+            Object container = platform.getClass().getMethod("getRegionContainer").invoke(platform);
+
+            Class<?> adapterClass = Class.forName("com.sk89q.worldedit.bukkit.BukkitAdapter");
+            Object weWorld = adapterClass.getMethod("adapt", org.bukkit.World.class).invoke(null, p.getWorld());
+            Object weLoc = adapterClass.getMethod("asBlockVector", org.bukkit.Location.class).invoke(null, p.getLocation());
+
+            Object manager = container.getClass().getMethod("get", Class.forName("com.sk89q.worldedit.world.World")).invoke(container, weWorld);
+            if (manager != null) {
+                Object regSet = manager.getClass().getMethod("getApplicableRegions", Class.forName("com.sk89q.worldedit.math.BlockVector3")).invoke(manager, weLoc);
+                Iterable<?> regions = (Iterable<?>) regSet.getClass().getMethod("getRegions").invoke(regSet);
+                String worldName = p.getWorld().getName();
+                for (Object region : regions) {
+                    String id = (String) region.getClass().getMethod("getId").invoke(region);
+                    att.setPermission("worldguard.region.info." + worldName + "." + id, true);
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 
@@ -134,7 +178,6 @@ public class NosmiModes extends JavaPlugin implements CommandExecutor, Listener 
         }
     }
 
-    // Приоритет LOWEST: отменяем удар в /god ДО того, как сработает твой PvP-плагин
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void onGodAttack(EntityDamageByEntityEvent e) {
         Player attacker = resolveAttacker(e.getDamager());
@@ -149,13 +192,11 @@ public class NosmiModes extends JavaPlugin implements CommandExecutor, Listener 
             return;
         }
 
-        // Если бьют игрока в /god — отменяем урон до PvP-таймера
         if (e.getEntity() instanceof Player target && godPlayers.contains(target.getUniqueId())) {
             e.setCancelled(true);
         }
     }
 
-    // Приоритет MONITOR: если реальный удар между игроками прошёл (и выдан PvP-режим), сбиваем /fly обоим
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onRealPvpHit(EntityDamageByEntityEvent e) {
         if (e.getFinalDamage() <= 0) return;
@@ -199,7 +240,6 @@ public class NosmiModes extends JavaPlugin implements CommandExecutor, Listener 
         }
     }
 
-    // Синхронизация состояния Бога с Bukkit и Essentials (если установлен)
     private void setGodState(Player p, boolean state) {
         p.setInvulnerable(state);
         try {
@@ -216,7 +256,6 @@ public class NosmiModes extends JavaPlugin implements CommandExecutor, Listener 
         }
     }
 
-    // Проверка активного PvP-режима из твоего PvP-плагина (NosmiPvP / CombatLogX / AntiRelog)
     private boolean isInExternalCombat(Player p) {
         for (String key : new String[]{"pvp", "combat", "inCombat", "nosmipvp", "antirelog"}) {
             if (p.hasMetadata(key)) {

@@ -2,7 +2,7 @@ name: NosmiModes
 version: 1.0
 main: ru.nosmiworld.nosmimodes.NosmiModes
 api-version: '1.21'
-softdepend: [Essentials, NosmiPvP]
+softdepend: [Essentials, NosmiPvP, WorldGuard]
 commands:
   fly:
     description: Включить или выключить режим полёта

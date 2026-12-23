@@ -1,0 +1,18 @@
+name: NosmiModes
+version: 1.0
+main: ru.nosmiworld.nosmimodes.NosmiModes
+api-version: '1.21'
+commands:
+  fly:
+    description: Включить или выключить режим полёта
+    usage: /fly
+  god:
+    description: Включить или выключить режим бога
+    usage: /god
+permissions:
+  nosmimodes.fly:
+    default: op
+  nosmimodes.god:
+    default: op
+  nosmimodes.bypass:
+    default: op

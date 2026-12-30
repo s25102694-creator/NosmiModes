@@ -10,10 +10,15 @@ commands:
   god:
     description: Включить или выключить режим бога
     usage: /god
+  gm:
+    description: Переключить игровой режим (0/1)
+    usage: /gm <0|1>
 permissions:
   nosmimodes.fly:
     default: op
   nosmimodes.god:
+    default: op
+  nosmimodes.gm:
     default: op
   nosmimodes.bypass:
     default: op
